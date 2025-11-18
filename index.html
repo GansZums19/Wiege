@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Wägezellen Dashboard</title>
+<style>
+  body {
+    background: #111;
+    font-family: Arial, sans-serif;
+    color: #eee;
+    margin: 20px;
+  }
+  .card {
+    border: 2px solid #444;
+    padding: 20px;
+    margin-bottom: 15px;
+    border-radius: 10px;
+  }
+  .value {
+    font-size: 32px;
+    font-weight: bold;
+  }
+  input {
+    width: 80px;
+    padding: 5px;
+  }
+  button {
+    padding: 10px;
+    margin-top: 5px;
+    cursor: pointer;
+  }
+  .ok { color: lime; }
+  .warn { color: orange; }
+  .alert { color: red; }
+</style>
+</head>
+<body>
+
+<h1>📦 Wägezellen Live-Dashboard</h1>
+<p>Status: <span id="status">🔌 Verbinde...</span></p>
+
+<div class="card">
+  <h2>Sensor 1</h2>
+  <div class="value" id="s1">--</div>
+  Grenzwert: <input type="number" id="g1"> Kg
+</div>
+
+<div class="card">
+  <h2>Sensor 2</h2>
+  <div class="value" id="s2">--</div>
+  Grenzwert: <input type="number" id="g2"> Kg
+</div>
+
+<div class="card">
+  <h2>Sensor 3</h2>
+  <div class="value" id="s3">--</div>
+  Grenzwert: <input type="number" id="g3"> Kg
+</div>
+
+<button onclick="saveSettings()">💾 Einstellungen speichern</button>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+
+const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+
+client.on("connect", () => {
+  document.getElementById("status").textContent = "🟢 Verbunden";
+  client.subscribe("waegezelle/1");
+  client.subscribe("waegezelle/2");
+  client.subscribe("waegezelle/3");
+});
+
+client.on("message", (topic, msg) => {
+  let value = parseFloat(msg);
+  let id = topic.replace("waegezelle/", "s");
+  let display = document.getElementById(id);
+
+  display.textContent = value.toFixed(2) + " kg";
+
+  checkLimit(id, value);
+});
+
+// ---------------- SETTINGS ----------------
+
+function saveSettings() {
+  localStorage.setItem("g1", document.getElementById("g1").value);
+  localStorage.setItem("g2", document.getElementById("g2").value);
+  localStorage.setItem("g3", document.getElementById("g3").value);
+  alert("Einstellungen gespeichert!");
+}
+
+function loadSettings() {
+  ["g1","g2","g3"].forEach(id=>{
+    let v = localStorage.getItem(id);
+    if(v) document.getElementById(id).value = v;
+  });
+}
+
+function checkLimit(id, value) {
+  let limitID = "g" + id.replace("s", "");
+  let limit = parseFloat(document.getElementById(limitID).value);
+  let el = document.getElementById(id);
+
+  if(!limit) return;
+
+  if(value > limit) {
+    el.className = "value ok";
+  } else if(value <= limit && value > limit * 0.5) {
+    el.className = "value warn";
+  } else {
+    el.className = "value alert";
+    // später: Trigger Telegram Alarm
+  }
+}
+
+loadSettings();
+
+</script>
+</body>
+</html>
